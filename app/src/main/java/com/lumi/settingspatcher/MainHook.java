@@ -22,7 +22,7 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
 
-/** Unhides Home and travel mode. Hides Meta AI. Stops VrShell from turning passthrough back on if disabled. */
+/** Unhides Home and travel mode. Hides Meta AI. */
 
 public class MainHook implements IXposedHookLoadPackage {
 
@@ -43,7 +43,7 @@ public class MainHook implements IXposedHookLoadPackage {
     private static final String META_AI_NAV_URI = "/voice_commands";
     private static final String HOME_URI = "/home";
 
-    private static final int V81_VERSION_CODE = 665903155;
+    static final int V81_VERSION_CODE = 665903155;
     private static final String V81_TRAVEL_MODE_URI = "/travel_mode";
     private static final String V81_SECTION_UTIL_CLASS =
             "com.oculus.panelapp.settings.sections.util.SettingsSectionUtil";
@@ -53,11 +53,9 @@ public class MainHook implements IXposedHookLoadPackage {
             "com.oculus.panelapp.settings.sections.util.SideNavMenuItemId";
     private static final String V81_OCSIDE_NAV_ITEM_CLASS = "com.oculus.ocui.OCSideNavMenuItem";
 
-    private static final String PASSTHROUGH_ON_DEMAND_PREF = "passthrough_on_demand_enabled";
-
 
     /** All names we need for one specific version of the Settings app. */
-    private static final class VersionConfig {
+    static final class VersionConfig {
         // --- Nav sidebar (the left menu) ---
 
         // Class and method that builds the entire nav row list at startup.
@@ -79,6 +77,8 @@ public class MainHook implements IXposedHookLoadPackage {
         // Preferred approach: a method that explicitly adds the Home row to the nav list.
         // When non-null this is hooked directly. null means this version has no such adder.
         final String homeAdderMethod;
+        // Name of the field on navWrapperClass that holds the descriptor ("A00" on every table entry).
+        final String wrapperField;
         // Fallback approach: a gate method that returns true/false per route URI.
         // Used when homeAdderMethod is null — the module forces it to return true for /home.
         final String routeGateClass;
@@ -89,6 +89,16 @@ public class MainHook implements IXposedHookLoadPackage {
                        String homeConstField,
                        String routeGateClass, String routeGateMethod,
                        String homeAdderMethod) {
+            this(navBuilderClass, navBuilderMethod, navBuilderParam2Type, navWrapperClass, navDescriptorClass,
+                    homeConstField, routeGateClass, routeGateMethod, homeAdderMethod, "A00");
+        }
+
+        VersionConfig(String navBuilderClass, String navBuilderMethod, String navBuilderParam2Type,
+                       String navWrapperClass, String navDescriptorClass,
+                       String homeConstField,
+                       String routeGateClass, String routeGateMethod,
+                       String homeAdderMethod, String wrapperField) {
+            this.wrapperField = wrapperField;
             this.navBuilderClass = navBuilderClass;
             this.navBuilderMethod = navBuilderMethod;
             this.navBuilderParam2Type = navBuilderParam2Type;
@@ -99,40 +109,6 @@ public class MainHook implements IXposedHookLoadPackage {
             this.routeGateMethod = routeGateMethod;
             this.homeAdderMethod = homeAdderMethod;
         }
-    }
-
-    /** Stops VrShell from turning passthrough back on with a sensor update */
-    private static class VrShellConfig {
-        final String sensorClass;
-        final String outerField;
-        final String outerClass;
-        final String prefsAccessor;
-
-        VrShellConfig(String sensorClass, String outerField, String outerClass, String prefsAccessor) {
-            this.sensorClass = sensorClass;
-            this.outerField = outerField;
-            this.outerClass = outerClass;
-            this.prefsAccessor = prefsAccessor;
-        }
-    }
-
-    private static final Map<Integer, VrShellConfig> VRSHELL_VERSION_CONFIGS = new HashMap<>();
-    static {
-        VRSHELL_VERSION_CONFIGS.put(949708223, new VrShellConfig(
-                "com.oculus.vrshell.input.DoubleTapSensor$1", "this$0",
-                "com.oculus.vrshell.input.DoubleTapSensor", "access$000")); // v203 Q2/Q3/Pro
-        VRSHELL_VERSION_CONFIGS.put(996826886,  new VrShellConfig("X.06u", "A00", "X.06t", "A00")); // v204 Q2/Q3/Pro
-        VRSHELL_VERSION_CONFIGS.put(1009732165, new VrShellConfig("X.07o", "A00", "X.07n", "A00")); // v205 Q2/Q3/3s/Pro
-        VRSHELL_VERSION_CONFIGS.put(998228807,  new VrShellConfig("X.07o", "A00", "X.07n", "A00")); // v205 Q2
-        VRSHELL_VERSION_CONFIGS.put(1026630909, new VrShellConfig("X.05N", "A00", "X.05M", "A00")); // v206 Q2/Q3/3s
-        VRSHELL_VERSION_CONFIGS.put(1026370745, new VrShellConfig("X.05N", "A00", "X.05M", "A00")); // v206 Pro
-        VRSHELL_VERSION_CONFIGS.put(1028758766, new VrShellConfig("X.08B", "A00", "X.08A", "A00")); // v207 Q2/Q3
-        VRSHELL_VERSION_CONFIGS.put(1051347662, new VrShellConfig("X.08B", "A00", "X.08A", "A00")); // v207 Q3/Pro
-        VRSHELL_VERSION_CONFIGS.put(1051657337, new VrShellConfig("X.08B", "A00", "X.08A", "A00")); // v207 Q2
-        VRSHELL_VERSION_CONFIGS.put(1039989429, new VrShellConfig("X.08B", "A00", "X.08A", "A00")); // v207 3s
-        VRSHELL_VERSION_CONFIGS.put(1042715439, new VrShellConfig("X.08B", "A00", "X.08A", "A00")); // v207 3s
-        VRSHELL_VERSION_CONFIGS.put(1037766809, new VrShellConfig("X.08B", "A00", "X.08A", "A00")); // v207 Pro
-        VRSHELL_VERSION_CONFIGS.put(1032932075, new VrShellConfig("X.08B", "A00", "X.08A", "A00")); // v207 Pro
     }
 
     private static final Map<Integer, VersionConfig> VERSION_CONFIGS = new HashMap<>();
@@ -202,13 +178,6 @@ public class MainHook implements IXposedHookLoadPackage {
         installHorizonOsPreferenceHook(lpparam);
 
         if (!SETTINGS_PACKAGE.equals(lpparam.packageName)) {
-            if (VRSHELL_PACKAGE.equals(lpparam.packageName)) {
-                try {
-                    installVrShellDoubleTapFix(lpparam);
-                } catch (Throwable t) {
-                    Log.e(TAG, "VRSHELL DOUBLE-TAP: install failed", t);
-                }
-            }
             return;
         }
 
@@ -250,20 +219,26 @@ public class MainHook implements IXposedHookLoadPackage {
             return;
         }
 
-        final VersionConfig cfg = VERSION_CONFIGS.get(versionCode);
-        if (cfg == null) {
-            Log.e(TAG, "VERSION: no hardcoded support for versionCode=" + versionCode + " yet. "
-                    + "Home/Meta-AI fixes will NOT apply this run - trace this version's APK "
-                    + "(see README.md) and add an entry to VERSION_CONFIGS to support it. "
-                    + "The /travel_mode fix still works regardless, since it is not version-specific.");
-            return;
+        // 1) find the targets by shape (works on any build); 2) otherwise the per-versionCode table.
+        VersionConfig cfg = StructuralResolvers.resolveNav(lpparam.classLoader, ctx.getApplicationInfo());
+        if (cfg != null) {
+            Log.i(TAG, "VERSION: versionCode=" + versionCode + " - targets found by shape, no name table used");
+        } else {
+            cfg = VERSION_CONFIGS.get(versionCode);
+            if (cfg == null) {
+                Log.e(TAG, "VERSION: shape search found nothing and there is no table entry for versionCode="
+                        + versionCode + ". Home/Meta-AI fixes will NOT apply this run - send the logcat lines "
+                        + "tagged STRUCT-NAV so the shape rule can be updated. "
+                        + "The /travel_mode fix still works regardless, since it is not version-specific.");
+                return;
+            }
+            Log.i(TAG, "VERSION: shape search failed, using the table entry for versionCode=" + versionCode);
         }
-        Log.i(TAG, "VERSION: using hardcoded support for versionCode=" + versionCode);
 
         installNavBuilderHook(lpparam, cfg);
 
         if (cfg.homeConstField == null) {
-            Log.i(TAG, "HOME: this version has no Home route at all (confirmed via static trace) - skipping");
+            Log.i(TAG, "HOME: this version has no Home route at all - skipping");
         } else if (cfg.homeAdderMethod != null) {
             installHomeUnhideViaAdderHook(lpparam, cfg);
         } else {
@@ -459,6 +434,10 @@ public class MainHook implements IXposedHookLoadPackage {
 
     /** Removes Meta AI nav item if its toggle is off */
     private void installNavBuilderHook(final LoadPackageParam lpparam, final VersionConfig cfg) {
+        if (cfg.navWrapperClass == null) {
+            Log.e(TAG, "NAVLIST: no nav-row wrapper class known for this build - Meta AI row will not be removed");
+            return;
+        }
         try {
             XposedHelpers.findAndHookMethod(
                     cfg.navBuilderClass, lpparam.classLoader, cfg.navBuilderMethod,
@@ -480,7 +459,7 @@ public class MainHook implements IXposedHookLoadPackage {
                                 Iterator<Object> it = list.iterator();
                                 while (it.hasNext()) {
                                     Object item = it.next();
-                                    Object descriptor = readWrapperDescriptor(item, cfg.navWrapperClass);
+                                    Object descriptor = readWrapperDescriptor(item, cfg);
                                     if (descriptor == null) continue;
                                     String uri = readStringField(descriptor, "uri");
                                     if (!metaAiOn && META_AI_NAV_URI.equals(uri)) {
@@ -505,19 +484,33 @@ public class MainHook implements IXposedHookLoadPackage {
         }
     }
 
-    private static Object readWrapperDescriptor(Object item, String wrapperClassName) {
-        if (item == null || !wrapperClassName.equals(item.getClass().getName())) return null;
+    private static Object readWrapperDescriptor(Object item, VersionConfig cfg) {
+        if (item == null || !cfg.navWrapperClass.equals(item.getClass().getName())) return null;
         try {
-            return item.getClass().getField("A00").get(item);
+            Field f = findField(item.getClass(), cfg.wrapperField);
+            return f == null ? null : f.get(item);
         } catch (Throwable t) {
             return null;
         }
     }
 
+    /** Field by name on the class or any superclass (enum constants with bodies are subclasses). */
+    private static Field findField(Class<?> c, String name) {
+        for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
+            try {
+                Field f = k.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (NoSuchFieldException ignored) { }
+        }
+        return null;
+    }
+
     private static String readStringField(Object obj, String fieldName) {
         if (obj == null) return null;
         try {
-            Object v = obj.getClass().getField(fieldName).get(obj);
+            Field f = findField(obj.getClass(), fieldName);
+            Object v = f == null ? null : f.get(obj);
             return v == null ? null : v.toString();
         } catch (Throwable t) {
             return null;
@@ -540,6 +533,10 @@ public class MainHook implements IXposedHookLoadPackage {
 
     /** Unhides Home section (direct adder variant) */
     private void installHomeUnhideViaAdderHook(final LoadPackageParam lpparam, final VersionConfig cfg) {
+        if (cfg.navWrapperClass == null) {
+            Log.e(TAG, "HOME: no nav-row wrapper class known for this build - cannot add the Home row");
+            return;
+        }
         try {
             XposedHelpers.findAndHookMethod(
                     cfg.navBuilderClass, lpparam.classLoader, cfg.homeAdderMethod,
@@ -570,6 +567,10 @@ public class MainHook implements IXposedHookLoadPackage {
 
     /** Unhides Home section (gate fallback variant) */
     private void installHomeUnhideHook(LoadPackageParam lpparam, VersionConfig cfg) {
+        if (cfg.routeGateClass == null || cfg.routeGateMethod == null) {
+            Log.e(TAG, "HOME: neither a Home adder nor a route gate was found for this build - Home stays hidden");
+            return;
+        }
         try {
             XposedHelpers.findAndHookMethod(
                     cfg.routeGateClass, lpparam.classLoader, cfg.routeGateMethod,
@@ -586,75 +587,6 @@ public class MainHook implements IXposedHookLoadPackage {
         } catch (Throwable t) {
             Log.e(TAG, "HOME: failed to hook " + cfg.routeGateClass + "." + cfg.routeGateMethod
                     + " - wrong for this versionCode's VERSION_CONFIGS entry?", t);
-        }
-    }
-
-    /** Entry point for the VrShell Double Tap Fix */
-    private void installVrShellDoubleTapFix(final LoadPackageParam lpparam) {
-        try {
-            XposedHelpers.findAndHookMethod(Application.class, "attach", Context.class,
-                    new XC_MethodHook() {
-                        @Override
-                        protected void afterHookedMethod(MethodHookParam param) {
-                            Context ctx = (Context) param.args[0];
-                            installVrShellDoubleTapFixForVersion(lpparam, ctx);
-                        }
-                    });
-        } catch (Throwable t) {
-            Log.e(TAG, "VRSHELL DOUBLE-TAP: failed to hook Application.attach(Context) - can't "
-                    + "determine the installed versionCode, so this fix will NOT be applied this run.", t);
-        }
-    }
-
-    /** Reads VrShell's version and hooks the sensor method */
-    private void installVrShellDoubleTapFixForVersion(final LoadPackageParam lpparam, Context ctx) {
-        int versionCode;
-        try {
-            PackageInfo info = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
-            versionCode = info.versionCode;
-            Log.i(TAG, "VRSHELL VERSION: " + ctx.getPackageName() + " versionName=" + info.versionName
-                    + " versionCode=" + versionCode);
-        } catch (Throwable t) {
-            Log.e(TAG, "VRSHELL VERSION: failed to read installed versionCode - double-tap fix will "
-                    + "NOT be applied this run.", t);
-            return;
-        }
-
-        final VrShellConfig cfg = VRSHELL_VERSION_CONFIGS.get(versionCode);
-        if (cfg == null) {
-            Log.e(TAG, "VRSHELL VERSION: no hardcoded support for versionCode=" + versionCode + " yet. "
-                    + "Trace this version's VrShell.apk and add an entry to VRSHELL_VERSION_CONFIGS to support it.");
-            return;
-        }
-
-        try {
-            final Class<?> outerClass = lpparam.classLoader.loadClass(cfg.outerClass);
-            XposedHelpers.findAndHookMethod(
-                    cfg.sensorClass, lpparam.classLoader, "onSensorChanged",
-                    "android.hardware.SensorEvent",
-                    new XC_MethodHook() {
-                        @Override
-                        protected void beforeHookedMethod(MethodHookParam param) {
-                            try {
-                                Object outer = XposedHelpers.getObjectField(param.thisObject, cfg.outerField);
-                                Object prefs = XposedHelpers.callStaticMethod(outerClass, cfg.prefsAccessor, outer);
-                                boolean currentlyOn = (Boolean) XposedHelpers.callMethod(
-                                        prefs, "getBoolean", PASSTHROUGH_ON_DEMAND_PREF);
-                                if (!currentlyOn) {
-                                    param.setResult(null);
-                                }
-                            } catch (Throwable t) {
-                                Log.e(TAG, "VRSHELL DOUBLE-TAP: failed to read current toggle state - "
-                                        + "letting the original onSensorChanged run this time", t);
-                            }
-                        }
-                    });
-            Log.i(TAG, "VRSHELL DOUBLE-TAP: hooked " + cfg.sensorClass + ".onSensorChanged"
-                    + " - now skips the whole method while " + PASSTHROUGH_ON_DEMAND_PREF
-                    + " reads false, which blocks the forced re-enable directly");
-        } catch (Throwable t) {
-            Log.e(TAG, "VRSHELL DOUBLE-TAP: failed to install fix for " + cfg.sensorClass + ".onSensorChanged"
-                    + " - wrong for this versionCode's VRSHELL_VERSION_CONFIGS entry?", t);
         }
     }
 
