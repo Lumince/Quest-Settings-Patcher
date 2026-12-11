@@ -10,8 +10,8 @@ android {
         applicationId "com.lumi.settingspatcher"
         minSdk 27
         targetSdk 34
-        versionCode 9
-        versionName "1.0.3.5"
+        versionCode 10
+        versionName "1.0.4"
     }
 
     buildTypes {
