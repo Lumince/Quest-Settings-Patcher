@@ -14,7 +14,7 @@
 
         <meta-data android:name="xposedmodule"      android:value="true" />
         <meta-data android:name="xposedminversion"  android:value="53" />
-        <meta-data android:name="xposeddescription" android:value="Unhides Home and travel mode in Settings. Hides Meta AI. Stops VrShell passthrough re-enable." />
+        <meta-data android:name="xposeddescription" android:value="Unhides Home and Travel Mode in Settings. Hides Meta AI." />
         <meta-data android:name="xposedscope"       android:resource="@array/xposed_scope" />
 
         <activity
