@@ -15,6 +15,12 @@ Unhides Home and Travel Mode in Settings. Hides Meta AI section if toggle is dis
 6. Open Vector, enable Settings Patcher, and select the 3 apps it prompts you to scope
 7. Open Settings Patcher, accept the Magisk root prompt, and press **Kill Processes**
 
+## Trouble finding target apps?
+Tap on the module \
+Press this \
+<img width="70" height="52" alt="image" src="https://github.com/user-attachments/assets/ac4ebcfc-15e5-486c-a0fd-f6d4bdc05768" /> \
+Then select this \
+<img width="375" height="74" alt="image" src="https://github.com/user-attachments/assets/e895b82b-1292-40c4-a91d-7e34716a899d" />
 ## App UI
 Opening Settings Patcher shows your device build incremental, the Settings and VrShell versions, and what the module can patch in the installed Settings app (navigation list, Home page, Meta AI hide, Travel Mode). One **Kill Processes** button restarts Settings and VrShell together with a single root command (`am force-stop`) — Magisk will prompt for root access the first time.
 
